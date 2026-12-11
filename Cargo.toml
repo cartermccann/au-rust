@@ -15,6 +15,10 @@ path = "src/au_monitors.rs"
 name = "au-clip"
 path = "src/au_clip.rs"
 
+[[bin]]
+name = "au-wait-drm"
+path = "src/au_wait_drm.rs"
+
 [profile.release]
 opt-level = 3
 lto = true
