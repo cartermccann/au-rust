@@ -231,9 +231,17 @@ impl BarState {
     }
 
     fn read_night(&self) -> String {
-        let state_on = !self.session_dir.is_empty()
-            && Path::new(&self.session_dir).join("night.on").exists();
-        if state_on || proc_comm_exists("gammastep") {
+        if !self.session_dir.is_empty() {
+            let p = Path::new(&self.session_dir).join("night.on");
+            if let Ok(s) = fs::read_to_string(&p) {
+                let k = s.trim();
+                if !k.is_empty() && k.bytes().all(|b| b.is_ascii_digit()) {
+                    return format!("^c#e0a96d^󰖔 {k}K^d^");
+                }
+                return "^c#e0a96d^󰖔^d^".into();
+            }
+        }
+        if proc_comm_exists("gammastep") {
             "^c#e0a96d^󰖔^d^".into()
         } else {
             "^c#545c6e^󰖔^d^".into()
@@ -559,7 +567,8 @@ impl BarState {
                     .args(["toggle", "caffeine"])
                     .status();
             }
-            (4, 1) => {
+            (4, 1) => spawn_detached("au-night", &[]),
+            (4, 3) => {
                 let _ = Command::new("auseklis-mode")
                     .args(["toggle", "night"])
                     .status();
@@ -575,7 +584,7 @@ impl BarState {
             (6, 3) => {
                 let _ = Command::new("auseklis-tailscale").arg("toggle").status();
             }
-            (7, 1) => spawn_detached("au-popup", &["bluetui", "76", "24", "bluetui"]),
+            (7, 1) => spawn_detached("au-bt", &[]),
             (7, 3) => spawn_detached("blueman-manager", &[]),
             (8, 1) | (9, 1) => spawn_detached("au-popup", &["btop", "120", "36", "btop"]),
             (10, 1) => {
