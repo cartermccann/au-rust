@@ -635,7 +635,7 @@ impl BarState {
                     .status();
             }
             (15, 1) => spawn_detached("auseklis-calendar", &[]),
-            (16, 1) => spawn_detached("auseklis-menu", &["system"]),
+            (16, 1) => spawn_detached("au-power", &[]),
             _ => {}
         }
     }
