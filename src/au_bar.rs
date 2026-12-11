@@ -11,7 +11,7 @@ use std::ptr;
 use std::time::{Duration, Instant};
 
 const DELIMITER: &str = "^c#2a3040^│^d^";
-const NUM_BLOCKS: usize = 16;
+const NUM_BLOCKS: usize = 17;
 
 const SIG_BLOCK: c_int = 0;
 const SIGUSR1: c_int = 10;
@@ -205,6 +205,7 @@ impl BarState {
             10,  // 14 notifications
             10,  // 15 date/clock (0-fork)
             0,   // 16 power (static, 0-fork)
+            60,  // 17 rize status (reads cache + /proc)
         ];
         Self {
             home,
@@ -220,6 +221,49 @@ impl BarState {
     }
 
     // ---- 0-fork in-process blocks ----
+
+    fn read_rize(&self) -> String {
+        let running = proc_comm_exists("rize");
+        let run_dir = env::var("XDG_RUNTIME_DIR").unwrap_or_else(|_| "/tmp".into());
+        let cache = Path::new(&run_dir).join("rize-status.json");
+        // Refresh Rize API cache every ~5 min if API key exists
+        if self.home.join(".config/credentials/rize-api-key").exists() {
+            let stale = fs::metadata(&cache)
+                .and_then(|m| m.modified())
+                .map(|t| t.elapsed().map(|d| d.as_secs() >= 300).unwrap_or(true))
+                .unwrap_or(true);
+            if stale {
+                spawn_detached("t3-rize-sync", &["status"]);
+            }
+        }
+        if let Ok(j) = fs::read_to_string(&cache) {
+            let stype = json_str(&j, "session_type");
+            if !stype.is_empty() && stype != "null" {
+                let lbl = match stype.as_str() {
+                    "focus" => "Focus",
+                    "break" => "Break",
+                    "meeting" => "Meet",
+                    other => other,
+                };
+                return format!("^c#b0abd6^󱎫 {lbl}^d^");
+            }
+            if let Some(idx) = j.find("\"tracked_seconds\":") {
+                let rest = j[idx + 18..].trim_start();
+                let num_s: String = rest.chars().take_while(|c| c.is_ascii_digit()).collect();
+                if let Ok(sec) = num_s.parse::<u64>() {
+                    if sec >= 60 {
+                        let hrs = sec as f64 / 3600.0;
+                        return format!("^c#b0abd6^󱎫 {hrs:.1}h^d^");
+                    }
+                }
+            }
+        }
+        if running {
+            "^c#b0abd6^󱎫^d^".into()
+        } else {
+            "^c#545c6e^󱎫^d^".into()
+        }
+    }
 
     fn read_caffeine(&self) -> String {
         let p = Path::new(&self.session_dir).join("caffeine.pid");
@@ -556,6 +600,7 @@ impl BarState {
             13 => self.read_notif(),
             14 => self.read_date(),
             15 => "^c#e07c7c^⏻^d^".into(),
+            16 => self.read_rize(),
             _ => String::new(),
         };
         self.last_run[idx] = Some(Instant::now());
@@ -643,14 +688,21 @@ impl BarState {
             }
             (15, 1) => spawn_detached("auseklis-calendar", &[]),
             (16, 1) => spawn_detached("au-power", &[]),
+            (17, 1) => spawn_detached("au-rize", &[]),
+            (17, 3) => spawn_detached("rize", &[]),
             _ => {}
         }
     }
 
     fn format_status(&self) -> String {
+        // Explicit visual order (keeps RTMIN+1..17 signal numbers stable)
+        const ORDER: [usize; NUM_BLOCKS] = [
+            0, 1, 16, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15,
+        ];
         let mut s = String::with_capacity(512);
         let mut first = true;
-        for (i, out) in self.outputs.iter().enumerate() {
+        for &i in &ORDER {
+            let out = &self.outputs[i];
             if out.is_empty() {
                 continue;
             }
@@ -658,7 +710,7 @@ impl BarState {
                 s.push_str(DELIMITER);
             }
             first = false;
-            // dwm-statuscmd signal marker byte (1..=16) wrapping each clickable block.
+            // dwm-statuscmd signal marker byte (1..=17) wrapping each clickable block.
             // Inner padding widens both visual breathing room and clickable hit targets.
             let sig_byte = (i + 1) as u8 as char;
             let pad = if i == 14 { " " } else { "  " };
