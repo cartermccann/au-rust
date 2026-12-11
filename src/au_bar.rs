@@ -10,7 +10,7 @@ use std::process::{Command, Stdio};
 use std::ptr;
 use std::time::{Duration, Instant};
 
-const DELIMITER: &str = " ^c#2a3040^│^d^ ";
+const DELIMITER: &str = "^c#2a3040^│^d^";
 const NUM_BLOCKS: usize = 16;
 
 const SIG_BLOCK: c_int = 0;
@@ -231,7 +231,9 @@ impl BarState {
     }
 
     fn read_night(&self) -> String {
-        if proc_comm_exists("gammastep") {
+        let state_on = !self.session_dir.is_empty()
+            && Path::new(&self.session_dir).join("night.on").exists();
+        if state_on || proc_comm_exists("gammastep") {
             "^c#e0a96d^󰖔^d^".into()
         } else {
             "^c#545c6e^󰖔^d^".into()
@@ -371,7 +373,7 @@ impl BarState {
             );
             let ds = std::str::from_utf8(&d_buf[..dlen]).unwrap_or("");
             let ts = std::str::from_utf8(&t_buf[..tlen]).unwrap_or("");
-            format!("^b#172230^^c#8ab6e0^ 󰸗 {ds} ^b#6fa3d6^^c#0a0c10^ 󰥔 {ts} ^d^")
+            format!("^b#172230^^c#8ab6e0^  󰸗 {ds}  ^b#6fa3d6^^c#0a0c10^  󰥔 {ts}  ^d^")
         }
     }
 
@@ -539,7 +541,7 @@ impl BarState {
             12 => self.read_vol(),
             13 => self.read_notif(),
             14 => self.read_date(),
-            15 => "^c#e07c7c^⏻ ^d^".into(),
+            15 => "^c#e07c7c^⏻^d^".into(),
             _ => String::new(),
         };
         self.last_run[idx] = Some(Instant::now());
@@ -640,10 +642,14 @@ impl BarState {
                 s.push_str(DELIMITER);
             }
             first = false;
-            // dwm-statuscmd signal marker byte (1..=16) wrapping each clickable block
+            // dwm-statuscmd signal marker byte (1..=16) wrapping each clickable block.
+            // Inner padding widens both visual breathing room and clickable hit targets.
             let sig_byte = (i + 1) as u8 as char;
+            let pad = if i == 14 { " " } else { "  " };
             s.push(sig_byte);
+            s.push_str(pad);
             s.push_str(out);
+            s.push_str(pad);
             s.push(sig_byte);
         }
         s
