@@ -336,12 +336,18 @@ impl BarState {
         };
         let cap: u32 = cap_s.trim().parse().unwrap_or(0);
         let status = fs::read_to_string(dir.join("status")).unwrap_or_default();
+        let prof = fs::read_to_string("/sys/firmware/acpi/platform_profile").unwrap_or_default();
+        let badge = match prof.trim() {
+            "performance" => " ^c#e0a96d^󰓅^d^",
+            "low-power" | "quiet" | "cool" => " ^c#d8d1ab^󰌪^d^",
+            _ => "",
+        };
         match status.trim() {
-            "Charging" => format!("^c#a3c9ba^󰂄 {cap}%^d^"),
-            "Full" => format!("^c#8fb8a8^󰁹 {cap}%^d^"),
-            _ if cap <= 15 => format!("^c#e07c7c^󰂃 {cap}%^d^"),
-            _ if cap <= 30 => format!("^c#d8d1ab^󰁼 {cap}%^d^"),
-            _ => format!("^c#8fb8a8^󰁹 {cap}%^d^"),
+            "Charging" => format!("^c#a3c9ba^󰂄 {cap}%^d^{badge}"),
+            "Full" => format!("^c#8fb8a8^󰁹 {cap}%^d^{badge}"),
+            _ if cap <= 15 => format!("^c#e07c7c^󰂃 {cap}%^d^{badge}"),
+            _ if cap <= 30 => format!("^c#d8d1ab^󰁼 {cap}%^d^{badge}"),
+            _ => format!("^c#8fb8a8^󰁹 {cap}%^d^{badge}"),
         }
     }
 
@@ -587,7 +593,8 @@ impl BarState {
             (7, 1) => spawn_detached("au-bt", &[]),
             (7, 3) => spawn_detached("blueman-manager", &[]),
             (8, 1) | (9, 1) => spawn_detached("au-popup", &["btop", "120", "36", "btop"]),
-            (10, 1) => {
+            (10, 1) => spawn_detached("au-profile", &[]),
+            (10, 3) => {
                 if let Some(cur) = run_capture("powerprofilesctl", &["get"]) {
                     let next = match cur.trim() {
                         "power-saver" => "balanced",
@@ -599,7 +606,7 @@ impl BarState {
                         .status();
                     spawn_detached(
                         "notify-send",
-                        &["-t", "1500", "-h", "string:x-dunst-stack-tag:pp", "power", next],
+                        &["-t", "1500", "-h", "string:x-dunst-stack-tag:pp", "Power profile", next],
                     );
                 }
             }
